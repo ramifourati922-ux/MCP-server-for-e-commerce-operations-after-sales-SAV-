@@ -7,7 +7,7 @@ from typing import Literal
 
 from mcp.server import MCPServer
 
-from sav_mcp import __version__
+from sav_mcp import __version__, prompts, resources
 from sav_mcp.db.session import dispose
 from sav_mcp.middleware import ScopeMiddleware
 from sav_mcp.tools import read
@@ -45,6 +45,8 @@ def build_server() -> MCPServer:
         middleware=[ScopeMiddleware(tool_scopes)],
     )
     read.register(mcp)
+    resources.register(mcp)
+    prompts.register(mcp)
     tool_scopes.update(read.TOOL_SCOPES)
     return mcp
 
