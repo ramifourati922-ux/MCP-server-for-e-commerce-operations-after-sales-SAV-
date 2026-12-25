@@ -26,7 +26,7 @@ logger = logging.getLogger(__name__)
 litellm.suppress_debug_info = True
 logging.getLogger("LiteLLM").setLevel(logging.ERROR)
 
-MAX_ATTEMPTS = 6
+MAX_ATTEMPTS = 8  # free-tier Gemma often answers 503 'high demand' for a minute or two
 TRANSIENT = (
     litellm.RateLimitError,
     litellm.ServiceUnavailableError,
@@ -52,13 +52,15 @@ class LLMSettings:
 
 @dataclass
 class Usage:
-    requests: int = 0
+    requests: int = 0  # every attempt sent, as the provider's quota counts them
+    failed: int = 0  # attempts that ended in a transient error (503, timeout, 429)
     prompt_tokens: int = 0
     completion_tokens: int = 0
     waited_s: float = 0.0
 
     def __iadd__(self, other: "Usage") -> "Usage":
         self.requests += other.requests
+        self.failed += other.failed
         self.prompt_tokens += other.prompt_tokens
         self.completion_tokens += other.completion_tokens
         self.waited_s += other.waited_s
@@ -170,8 +172,9 @@ class LLM:
             try:
                 response: Any = await litellm.acompletion(**kwargs)
             except TRANSIENT as exc:
-                self.tokens.settle(row, estimate // 2)
-                backoff = min(2.0**attempt, 30.0)
+                self.tokens.settle(row, 0)  # a failed request uses no tokens
+                usage.failed += 1
+                backoff = min(2.0**attempt, 60.0)
                 if isinstance(exc, litellm.RateLimitError):
                     quota = parse_quota_error(str(exc))
                     if quota.daily:
