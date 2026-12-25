@@ -765,6 +765,7 @@ class Generator:
         phone_cases = next(
             p for p in products if p["category"] == "Téléphones" and p["unit_price"] < 200
         )
+        hygiene = next(p for p in products if p["category"] == "Beauté & Santé")
         laptop = max(
             (p for p in products if p["category"] == "Informatique"), key=lambda p: p["unit_price"]
         )
@@ -776,7 +777,7 @@ class Generator:
             status_hint="delivered",
             delay=0,
             delivered_offset=5,
-            lines=[(products[40], 1), (products[41], 1)],
+            lines=[(products[40], 1), (products[41], 2), (hygiene, 1)],
         )
         next_order(
             yasmine,

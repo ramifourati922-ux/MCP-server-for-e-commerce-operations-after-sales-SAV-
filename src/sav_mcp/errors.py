@@ -6,7 +6,14 @@ Every tool failure reaches the client as `isError: true` with a JSON payload:
 """
 
 import json
+from decimal import Decimal
 from typing import Any
+
+
+def _json_default(value: Any) -> Any:
+    if isinstance(value, Decimal):
+        return float(value)
+    return str(value)
 
 
 class SavError(Exception):
@@ -32,7 +39,7 @@ class SavError(Exception):
         return {"error": error}
 
     def to_json(self) -> str:
-        return json.dumps(self.payload(), ensure_ascii=False, default=str)
+        return json.dumps(self.payload(), ensure_ascii=False, default=_json_default)
 
 
 class NotFound(SavError):

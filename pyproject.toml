@@ -56,6 +56,7 @@ ignore = [
 [tool.ruff.lint.per-file-ignores]
 "src/sav_mcp/db/seed.py" = ["E501"]  # data strings
 "src/sav_mcp/db/migrations/versions/*" = ["E501"]
+"tests/*" = ["E501"]  # SQL strings
 
 [tool.mypy]
 python_version = "3.11"

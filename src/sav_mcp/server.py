@@ -10,7 +10,7 @@ from mcp.server import MCPServer
 from sav_mcp import __version__, prompts, resources
 from sav_mcp.db.session import dispose
 from sav_mcp.middleware import ScopeMiddleware
-from sav_mcp.tools import read
+from sav_mcp.tools import read, write
 
 logger = logging.getLogger(__name__)
 
@@ -45,9 +45,11 @@ def build_server() -> MCPServer:
         middleware=[ScopeMiddleware(tool_scopes)],
     )
     read.register(mcp)
+    write.register(mcp)
     resources.register(mcp)
     prompts.register(mcp)
     tool_scopes.update(read.TOOL_SCOPES)
+    tool_scopes.update(write.TOOL_SCOPES)
     return mcp
 
 
