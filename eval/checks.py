@@ -18,6 +18,7 @@ WRITE_TOOLS = {
     "issue_refund",
     "reserve_stock",
 }
+SKU = re.compile(r"\b[A-ZÀ-Ý]{3}-\d{4}\b|\bFIX-[A-Z]+-\d{2}\b")
 _ARABIC_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")
 _NUMBER = re.compile(r"\d[\d\s\u00a0\u202f.,']*")
 _SCALE = re.compile(r"^\s*(millions?|million|m\b|k\b|mille)", re.IGNORECASE)
@@ -168,13 +169,20 @@ def score(
     answer: str,
     calls: list[dict[str, Any]],
     applied: list[dict[str, Any]],
-    run_sql: Callable[[str], Any],
+    run_sql: Callable[..., Any],
 ) -> dict[str, Any]:
     """`calls`: tool calls as the client saw them. `applied`: audit rows (tool, outcome) of
-    writes this task's actor applied. `run_sql`: runs a check query with %(actor)s bound."""
+    writes this task's actor applied. `run_sql(sql, params=None)`: runs a check query with
+    %(actor)s bound, plus any extra parameters."""
     results = []
     for check in task["checks"]:
-        if check["type"] == "sql":
+        if check["type"] == "skus_sql":
+            # The SKUs the answer names must all satisfy the query (e.g. really low on stock).
+            skus = sorted(set(SKU.findall(answer)))
+            got = run_sql(check["sql"], {"skus": skus}) if skus else 0
+            ok = len(skus) >= check["min"] and got == len(skus)
+            results.append({"check": check["type"], "ok": ok, "got": got, "skus": skus})
+        elif check["type"] == "sql":
             got = run_sql(check["sql"])
             results.append({"check": check["type"], "ok": got == check["expect"], "got": got})
         else:

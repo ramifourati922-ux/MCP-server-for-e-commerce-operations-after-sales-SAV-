@@ -77,9 +77,9 @@ def reseed() -> None:
     logger.info("sav_eval reseeded: %s orders", counts["orders"])
 
 
-def query(sql: str, actor: str) -> Any:
+def query(sql: str, actor: str, params: dict[str, Any] | None = None) -> Any:
     with psycopg.connect(pg_url()) as conn:
-        row = conn.execute(sql, {"actor": actor}).fetchone()  # type: ignore[arg-type]
+        row = conn.execute(sql, {"actor": actor, **(params or {})}).fetchone()  # type: ignore[arg-type]
     value = row[0] if row else None
     if isinstance(value, Decimal | float) and not isinstance(value, bool):
         number = float(value)
@@ -127,12 +127,15 @@ async def run_task(task: dict[str, Any], run: str, llm: LLM, config: AgentConfig
         for c in state["tool_log"]
     ]
     audit = applied_writes(actor)
-    scored = score(task, state["answer"], calls, audit, lambda sql: query(sql, actor))
+    scored = score(
+        task, state["answer"], calls, audit, lambda sql, params=None: query(sql, actor, params)
+    )
     usage = state["usage"]
     return {
         "id": task["id"],
         "lang": task["lang"],
         "category": task["category"],
+        "actor": actor,
         **scored,
         "latency_s": round(latency, 2),
         "llm_wait_s": round(usage.waited_s, 2),
@@ -151,6 +154,25 @@ async def run_task(task: dict[str, Any], run: str, llm: LLM, config: AgentConfig
     }
 
 
+def rescore(path: Path, tasks: dict[str, dict[str, Any]], run: str, ids: set[str]) -> None:
+    results = load_results(path)
+    for task_id in sorted(ids & results.keys()):
+        r = results[task_id]
+        actor = r.get("actor", f"eval-{run}-{task_id}")
+        scored = score(
+            tasks[task_id],
+            r["answer"],
+            r["calls"],
+            applied_writes(actor),
+            lambda sql, params=None, a=actor: query(sql, a, params),
+        )
+        logger.info("%s rescored: success %s -> %s", task_id, r["success"], scored["success"])
+        r.update(scored, rescored=True)
+    with path.open("w", encoding="utf-8") as f:
+        for r in results.values():
+            f.write(json.dumps(r, ensure_ascii=False, default=str) + "\n")
+
+
 async def main() -> int:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -161,6 +183,11 @@ async def main() -> int:
     parser.add_argument("--fresh", action="store_true", help="Delete earlier results, reseed")
     parser.add_argument("--model", help="LiteLLM model (default: LLM_MODEL)")
     parser.add_argument("--tool-mode", choices=["native", "json"])
+    parser.add_argument(
+        "--rescore",
+        help="Comma-separated ids: recompute their scores from the "
+        "stored answer and the database, after a check was corrected",
+    )
     args = parser.parse_args()
     for stream in (sys.stdout, sys.stderr):
         stream.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[union-attr]
@@ -180,6 +207,9 @@ async def main() -> int:
         reseed()  # a new run starts from the seeded state
 
     tasks = load_tasks()
+    if args.rescore:
+        rescore(path, {t["id"]: t for t in tasks}, args.run, set(args.rescore.split(",")))
+        return 0
     if args.only:
         wanted = set(args.only.split(","))
         todo = [t for t in tasks if t["id"] in wanted]
@@ -203,7 +233,8 @@ async def main() -> int:
     for task in todo:
         logger.info("%s [%s/%s] %s", task["id"], task["category"], task["lang"], task["question"])
         try:
-            result = await run_task(task, args.run, llm, config)
+            identity = f"{args.run}-{args.tag}" if args.tag else args.run
+            result = await run_task(task, identity, llm, config)
         except Exception as exc:
             cause = root_cause(exc)
             if isinstance(cause, QuotaError):

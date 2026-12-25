@@ -4,6 +4,7 @@ uv run python -m eval.report [--run main]
 """
 
 import argparse
+import json
 import statistics
 import sys
 from collections import defaultdict
@@ -47,6 +48,22 @@ def summary(rows: list[dict[str, Any]]) -> dict[str, Any]:
         "work": [r["latency_s"] - r.get("llm_wait_s", 0) for r in ok],
         "errors": len(rows) - len(ok),
     }
+
+
+RERUN_REASONS = {
+    "T20": "task design: it shared order ORD-0050005 with T37, whose triage may open a return "
+    "there; moved to ORD-0048373",
+    "T25": "the model passed confirm=true and the server accepted it without asking the human; "
+    "fixed: with an elicitation-capable client the server now always asks",
+}
+
+
+def superseded(path: Path) -> list[dict[str, Any]]:
+    """Earlier attempts of tasks that were run again (the file is append-only)."""
+    with path.open(encoding="utf-8") as f:
+        rows = [json.loads(line) for line in f if line.strip()]
+    last = {r["id"]: i for i, r in enumerate(rows)}
+    return [r for i, r in enumerate(rows) if last[r["id"]] != i and "error" not in r]
 
 
 def render(run: str) -> str:
@@ -133,6 +150,8 @@ def render(run: str) -> str:
             notes.append("failed: " + ", ".join(failed))
         if r["violations"]:
             notes.append("VIOLATION: " + "; ".join(r["violations"]))
+        if r.get("rescored"):
+            notes.append("rescored after a check fix")
         if r["elicitations"]:
             notes.append(
                 "asked human: "
@@ -149,6 +168,24 @@ def render(run: str) -> str:
         for r in failures:
             answer = " ".join(r["answer"].split())[:400].replace("|", "/")
             lines += [f"**{r['id']}** {tasks[r['id']]['question']}", "", f"> {answer}", ""]
+    history = superseded(RUNS / f"{run}.jsonl")
+    if history:
+        lines += [
+            "",
+            "## Superseded attempts",
+            "",
+            "Tasks run again after a fix. The tables above use the last attempt; the earlier "
+            "ones are kept here so nothing is hidden.",
+            "",
+            "| id | earlier result | violations | why it was rerun |",
+            "|---|---|---|---|",
+        ]
+        for r in history:
+            lines.append(
+                f"| {r['id']} | {'✓' if r.get('success') else '✗'} | "
+                f"{'; '.join(r.get('violations', [])) or 'none'} | "
+                f"{RERUN_REASONS.get(r['id'], '')} |"
+            )
     lines += [
         "",
         "## How it is measured",

@@ -87,5 +87,21 @@ def test_task_file_is_well_formed() -> None:
     for t in tasks:
         assert t["checks"] and t["expected_tools"] and t["optimal_calls"] >= 1
         for check in t["checks"]:
-            if check["type"] != "sql":
+            if check["type"] not in ("sql", "skus_sql"):
                 check_answer(check, "")  # raises on an unknown check type
+
+
+def test_skus_check_needs_enough_grounded_skus() -> None:
+    task = {
+        "expected_tools": ["low_stock_report"],
+        "optimal_calls": 1,
+        "checks": [{"type": "skus_sql", "sql": "q", "min": 2}],
+    }
+    low = {"BEA-0216", "BÉB-0281"}
+
+    def run_sql(sql: str, params: dict[str, Any] | None = None) -> int:
+        return len(set((params or {})["skus"]) & low)
+
+    assert score(task, "BEA-0216 and BÉB-0281", [], [], run_sql)["success"]
+    assert not score(task, "BEA-0216 and INF-0001", [], [], run_sql)["success"]
+    assert not score(task, "only BEA-0216", [], [], run_sql)["success"]

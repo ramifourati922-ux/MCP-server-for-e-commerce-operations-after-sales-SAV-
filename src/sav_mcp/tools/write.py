@@ -104,10 +104,11 @@ async def ask_refund_approval(
 ) -> Elicit[RefundApproval] | NoQuestion:
     if dry_run:
         return NoQuestion(reason="dry_run")
-    if confirm:
-        return NoQuestion(reason="confirmed")
     if not supports_form_elicitation(ctx):
-        return NoQuestion(reason="unsupported")
+        # confirm=true is the fallback for clients that cannot ask their user.
+        return NoQuestion(reason="confirmed" if confirm else "unsupported")
+    # The client can ask its user, so it always does: the model cannot approve on its own by
+    # passing confirm=true (the evaluation caught a model doing exactly that).
     async with session_scope() as s:
         try:
             # Never ask a human to approve something the rules will refuse anyway.
@@ -126,14 +127,16 @@ async def ask_refund_approval(
     return Elicit(question, RefundApproval)
 
 
-def approved(outcome: ElicitationResult[Any], dry_run: bool, confirm: bool) -> str | None:
+def approved(outcome: ElicitationResult[Any], dry_run: bool) -> str | None:
     """How the refund was approved, or None."""
     if dry_run:
         return "dry_run"
-    if confirm:
-        return "confirm_argument"
-    if isinstance(outcome, AcceptedElicitation) and isinstance(outcome.data, RefundApproval):
+    if not isinstance(outcome, AcceptedElicitation):
+        return None
+    if isinstance(outcome.data, RefundApproval):
         return "elicitation" if outcome.data.approve else None
+    if isinstance(outcome.data, NoQuestion) and outcome.data.reason == "confirmed":
+        return "confirm_argument"  # only reachable for clients without elicitation
     return None
 
 
@@ -282,8 +285,9 @@ def register(mcp: MCPServer) -> None:
         confirm: Annotated[
             bool,
             Field(
-                description="Set true only after the human user explicitly approved this exact "
-                "refund. Not needed when the client asks the user itself."
+                description="Only for clients that cannot ask their user: set true after the "
+                "human user explicitly approved this exact refund. Ignored when the client "
+                "supports elicitation: the server then asks the user itself."
             ),
         ] = False,
         dry_run: DryRun = False,
@@ -304,7 +308,7 @@ def register(mcp: MCPServer) -> None:
         def planner(s):  # type: ignore[no-untyped-def]
             return actions.plan_refund(s, actor, **args)
 
-        how = approved(approval, dry_run, confirm)
+        how = approved(approval, dry_run)
         if how is None:
             # Run the rules first so a refusal explains the real problem, then ask for approval.
             preview = await execute(

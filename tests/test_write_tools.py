@@ -519,6 +519,31 @@ async def test_refund_not_approved(action: str, approve: bool) -> None:
     assert refund_count(order) == before
 
 
+@pytest.mark.parametrize("mode", ["auto", "legacy"])
+async def test_confirm_true_cannot_skip_the_human(mode: str) -> None:
+    """Found by the evaluation: a model ran dry_run, then confirm=true on its own. When the
+    client can ask its user, the server asks anyway, and a refusal blocks the refund."""
+    order = yasmine_orders()["recent"]
+    before = refund_count(order)
+    approver = Approver("decline")
+    async with Client(build_server(), mode=mode, elicitation_callback=approver) as c:  # type: ignore[arg-type]
+        error = await error_of(
+            c,
+            "issue_refund",
+            {
+                "order": str(order),
+                "amount": 5,
+                "reason": "x",
+                "method": "voucher",
+                "confirm": True,
+                "idempotency_key": key(),
+            },
+        )
+    assert error["code"] == "confirmation_required"
+    assert len(approver.questions) == 1
+    assert refund_count(order) == before
+
+
 async def test_no_question_for_a_refund_the_rules_refuse() -> None:
     order = yasmine_orders()["recent"]
     approver = Approver("accept")
