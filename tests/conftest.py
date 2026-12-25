@@ -3,6 +3,7 @@
 Set SAV_TEST_DATABASE_URL to point elsewhere (CI uses a service container).
 """
 
+import inspect
 import os
 
 TEST_URL = os.environ.get(
@@ -59,7 +60,20 @@ def fresh_db() -> Iterator[None]:
     yield
 
 
+@pytest.fixture
+def anyio_backend() -> str:
+    return "asyncio"
+
+
+def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
+    # anyio's plugin runs a test and its async fixtures in one task, which the MCP client's
+    # cancel scopes require. Mark every coroutine test for it.
+    for item in items:
+        if isinstance(item, pytest.Function) and inspect.iscoroutinefunction(item.obj):
+            item.add_marker(pytest.mark.anyio)
+
+
 @pytest.fixture(autouse=True)
-async def _dispose_engine() -> AsyncIterator[None]:
+async def _dispose_engine(anyio_backend: str) -> AsyncIterator[None]:
     yield
     await db_session.dispose()

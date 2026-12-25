@@ -484,7 +484,9 @@ class Generator:
             status = "delivered"
 
         if delivered_offset is not None:
+            # Fixtures choose the delivery day; keep it on time unless a delay was asked for.
             deliver_day = self.anchor - timedelta(days=delivered_offset)
+            promised = max(promised, deliver_day + timedelta(days=-delay if delay else 0))
 
         order = {
             "id": oid,
