@@ -32,6 +32,26 @@ def db_upgrade(revision: str = "head") -> None:
     command.upgrade(config, revision)
 
 
+def db_init(anchor: date | None) -> None:
+    """Idempotent start-up for containers: never reseeds a database that already has data."""
+    from sqlalchemy import text
+
+    from sav_mcp.db.seed import DEFAULT_ANCHOR, seed
+    from sav_mcp.db.session import get_sync_engine
+
+    db_upgrade()
+    engine = get_sync_engine()
+    with engine.connect() as conn:
+        has_data = conn.execute(text("SELECT EXISTS (SELECT 1 FROM orders)")).scalar()
+    engine.dispose()
+    log = logging.getLogger("sav_mcp")
+    if has_data:
+        log.info("Database already has data; not seeding.")
+        return
+    log.info("Empty database: seeding (anchor %s).", anchor or DEFAULT_ANCHOR)
+    log.info("Seeded: %s", seed(anchor=anchor or DEFAULT_ANCHOR))
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog="sav-mcp", description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -44,6 +64,7 @@ def main(argv: list[str] | None = None) -> None:
     db = sub.add_parser("db", help="Database tasks")
     db_sub = db.add_subparsers(dest="db_command", required=True)
     db_sub.add_parser("upgrade", help="Apply migrations")
+    db_sub.add_parser("init", help="Apply migrations, then seed if the database has no orders")
     seed = db_sub.add_parser("seed", help="Replace all data with the synthetic dataset")
     seed.add_argument(
         "--anchor",
@@ -73,6 +94,8 @@ def main(argv: list[str] | None = None) -> None:
         run(args.transport, host=args.host, port=args.port)
     elif args.command == "db" and args.db_command == "upgrade":
         db_upgrade()
+    elif args.command == "db" and args.db_command == "init":
+        db_init(settings.today)
     elif args.command == "db" and args.db_command == "seed":
         from sav_mcp.db.seed import DEFAULT_ANCHOR
         from sav_mcp.db.seed import seed as run_seed

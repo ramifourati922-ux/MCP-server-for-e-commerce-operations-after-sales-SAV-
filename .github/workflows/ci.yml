@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: sav
+          POSTGRES_PASSWORD: sav
+          POSTGRES_DB: sav
+        ports: ["5434:5432"]
+        options: >-
+          --health-cmd "pg_isready -U sav" --health-interval 3s --health-timeout 3s
+          --health-retries 20
+    env:
+      SAV_TEST_DATABASE_URL: postgresql+psycopg://sav:sav@127.0.0.1:5434/sav_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - run: uv sync --frozen --python 3.11
+      - name: Ruff
+        run: |
+          uv run ruff check .
+          uv run ruff format --check .
+      - name: Mypy
+        run: uv run mypy
+      - name: Pytest
+        run: uv run pytest -q

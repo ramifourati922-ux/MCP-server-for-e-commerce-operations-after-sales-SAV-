@@ -6,6 +6,8 @@ from contextlib import asynccontextmanager
 from typing import Literal
 
 from mcp.server import MCPServer
+from mcp.server.auth.provider import TokenVerifier
+from mcp.server.auth.settings import AuthSettings
 
 from sav_mcp import __version__, prompts, resources
 from sav_mcp.db.session import dispose
@@ -34,7 +36,9 @@ async def lifespan(_: MCPServer) -> AsyncIterator[None]:
         await dispose()
 
 
-def build_server() -> MCPServer:
+def build_server(
+    token_verifier: TokenVerifier | None = None, auth: AuthSettings | None = None
+) -> MCPServer:
     tool_scopes: dict[str, str] = {}
     mcp: MCPServer = MCPServer(
         name="sav-mcp",
@@ -42,6 +46,8 @@ def build_server() -> MCPServer:
         version=__version__,
         instructions=INSTRUCTIONS,
         lifespan=lifespan,
+        token_verifier=token_verifier,
+        auth=auth,
         middleware=[ScopeMiddleware(tool_scopes)],
     )
     read.register(mcp)

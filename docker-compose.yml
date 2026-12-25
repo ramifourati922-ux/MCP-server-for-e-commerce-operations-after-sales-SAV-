@@ -15,5 +15,27 @@ services:
       timeout: 3s
       retries: 20
 
+  server:
+    build: .
+    depends_on:
+      postgres: { condition: service_healthy }
+    environment:
+      SAV_DATABASE_URL: postgresql+psycopg://sav:sav@postgres:5432/sav
+      SAV_TODAY: "2026-12-15"
+      SAV_PUBLIC_URL: http://127.0.0.1:8100
+      SAV_TOKENS_FILE: /run/sav/tokens.json
+      SAV_ALLOWED_HOSTS: '["127.0.0.1:*"]'
+      SAV_CORS_ORIGINS: '["http://127.0.0.1:6274"]'
+      # Sibling services run on the host; host.docker.internal reaches them from the container.
+      SAV_RAG_ENABLED: ${SAV_RAG_ENABLED:-false}
+      SAV_RAG_URL: ${SAV_RAG_URL:-http://host.docker.internal:8000}
+      SAV_RAG_API_KEY: ${SAV_RAG_API_KEY:-}
+      SAV_WAREHOUSE_ENABLED: ${SAV_WAREHOUSE_ENABLED:-false}
+      SAV_WAREHOUSE_URL: ${SAV_WAREHOUSE_URL:-http://host.docker.internal:8200}
+    volumes:
+      # Create it first: uv run sav-mcp tokens create --subject me --role agent
+      - ./tokens.json:/run/sav/tokens.json:ro
+    ports: ["127.0.0.1:8100:8100"]
+
 volumes:
   pgdata:

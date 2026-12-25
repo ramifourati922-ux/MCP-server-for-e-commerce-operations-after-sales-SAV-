@@ -53,9 +53,23 @@ class Actor:
         return settings.refund_limit_agent if self.can("write") else Decimal(0)
 
 
+_token_required = False
+
+
+def require_token(required: bool = True) -> None:
+    """Called by the HTTP app: from then on, no token means no access (never the stdio role).
+
+    Process-wide on purpose: a process serves one transport. Tests switch it back.
+    """
+    global _token_required
+    _token_required = required
+
+
 def current_actor() -> Actor:
     token = get_access_token()
     if token is not None:
         return Actor(subject=token.subject or token.client_id, scopes=frozenset(token.scopes))
+    if _token_required:
+        return Actor(subject="anonymous", scopes=frozenset())
     settings = get_settings()
     return Actor(subject=settings.stdio_subject, scopes=SCOPES_BY_ROLE[settings.stdio_role])
