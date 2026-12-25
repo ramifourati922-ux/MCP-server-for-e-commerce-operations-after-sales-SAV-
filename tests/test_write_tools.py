@@ -278,6 +278,62 @@ async def test_ticket_workflow(client: Client) -> None:
     assert closed_note["code"] == "business_rule_violation"
 
 
+async def test_create_ticket(client: Client) -> None:
+    email = FIXTURES["customer_late"]
+    cid = customer_id(email)
+    late = yasmine_orders()["late"]
+    number = scalar("SELECT order_number FROM orders WHERE id = %s", late)
+    base = {
+        "customer": email,
+        "subject": "Colis en retard",
+        "category": "late_delivery",
+        "body": "La cliente attend son colis depuis une semaine.",
+        "order": number,
+        "priority": "high",
+    }
+    preview = await call(
+        client, "create_ticket", {**base, "dry_run": True, "idempotency_key": key()}
+    )
+    assert preview["status"] == "previewed"
+    assert preview["changes"]["customer_id"] == cid
+
+    k = key()
+    out = await call(client, "create_ticket", {**base, "idempotency_key": k})
+    assert out["status"] == "applied"
+    ticket = out["changes"]["ticket_number"]
+    row = sql(
+        "SELECT customer_id, order_id, status, priority FROM support_tickets "
+        "WHERE ticket_number = %s",
+        ticket,
+    )[0]
+    assert row == (cid, late, "open", "high")
+    assert (
+        scalar(
+            "SELECT count(*) FROM ticket_notes n JOIN support_tickets t ON t.id = n.ticket_id "
+            "WHERE t.ticket_number = %s AND NOT n.internal",
+            ticket,
+        )
+        == 1
+    )
+    replay = await call(client, "create_ticket", {**base, "idempotency_key": k})
+    assert replay["status"] == "replayed"
+    assert replay["changes"]["ticket_number"] == ticket
+
+    duplicate = await error_of(client, "create_ticket", {**base, "idempotency_key": key()})
+    assert duplicate["code"] == "business_rule_violation"
+    assert duplicate["details"]["existing_ticket"] == ticket
+    assert "add_ticket_note" in duplicate["hint"]
+
+    other = scalar(
+        "SELECT order_number FROM orders WHERE customer_id <> %s ORDER BY id LIMIT 1", cid
+    )
+    foreign = await error_of(
+        client, "create_ticket", {**base, "order": other, "idempotency_key": key()}
+    )
+    assert foreign["code"] == "business_rule_violation"
+    assert audit("create_ticket", k) == ["applied", "replayed"]
+
+
 # ---- refunds --------------------------------------------------------------------------------
 def refund_count(order_id: int) -> int:
     return int(scalar("SELECT count(*) FROM refunds WHERE order_id = %s", order_id))

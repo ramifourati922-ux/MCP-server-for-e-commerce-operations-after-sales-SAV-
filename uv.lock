@@ -3269,13 +3269,11 @@ dependencies = [
     { name = "uvicorn" },
 ]
 
-[package.optional-dependencies]
+[package.dev-dependencies]
 client = [
     { name = "langgraph" },
     { name = "litellm" },
 ]
-
-[package.dev-dependencies]
 dev = [
     { name = "mypy" },
     { name = "pytest" },
@@ -3287,8 +3285,6 @@ requires-dist = [
     { name = "alembic", specifier = ">=1.14" },
     { name = "asyncpg", specifier = ">=0.30" },
     { name = "httpx", specifier = ">=0.27" },
-    { name = "langgraph", marker = "extra == 'client'", specifier = ">=1.0" },
-    { name = "litellm", marker = "extra == 'client'", specifier = ">=1.80" },
     { name = "mcp", specifier = "==2.4.1" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.2" },
     { name = "pydantic", specifier = ">=2.9" },
@@ -3297,9 +3293,12 @@ requires-dist = [
     { name = "starlette", specifier = ">=0.41" },
     { name = "uvicorn", specifier = ">=0.32" },
 ]
-provides-extras = ["client"]
 
 [package.metadata.requires-dev]
+client = [
+    { name = "langgraph", specifier = ">=1.0" },
+    { name = "litellm", specifier = ">=1.80" },
+]
 dev = [
     { name = "mypy", specifier = ">=1.13" },
     { name = "pytest", specifier = ">=8.3" },

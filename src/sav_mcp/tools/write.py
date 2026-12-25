@@ -227,6 +227,43 @@ def register(mcp: MCPServer) -> None:
             key=idempotency_key,
         )
 
+    @tool("Open a support ticket", WRITE)
+    async def create_ticket(
+        customer: Annotated[
+            str, Field(min_length=1, max_length=120, description="Customer id or email")
+        ],
+        subject: Text(200, "Short subject"),  # type: ignore[valid-type]
+        category: Literal["late_delivery", "damaged", "wrong_item", "refund", "return", "other"],
+        body: Text(2000, "First message: what happened and what the customer wants"),  # type: ignore[valid-type]
+        idempotency_key: IdempotencyKey,
+        order: Annotated[
+            str | None, Field(max_length=20, description="Order number, if about one order")
+        ] = None,
+        priority: Literal["low", "normal", "high", "urgent"] = "normal",
+        channel: Literal["email", "phone", "chat", "facebook"] = "chat",
+        dry_run: DryRun = False,
+    ) -> WriteResult:
+        """Open a ticket for a customer, optionally about one of their orders. Refused if a ticket
+        for the same order and category is still active (add a note to it instead)."""
+        args: dict[str, Any] = {
+            "customer": customer,
+            "subject": subject,
+            "category": category,
+            "body": body,
+            "order": order or None,
+            "priority": priority,
+            "channel": channel,
+        }
+        actor = current_actor()
+        return await execute(
+            "create_ticket",
+            actor,
+            args,
+            lambda s: actions.plan_ticket(s, actor, **args),
+            dry_run=dry_run,
+            key=idempotency_key,
+        )
+
     @tool("Issue a refund", DESTRUCTIVE)
     async def issue_refund(
         order: OrderRef,

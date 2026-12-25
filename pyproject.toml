@@ -18,21 +18,23 @@ dependencies = [
     "starlette>=0.41",
 ]
 
-[project.optional-dependencies]
-client = [
-    "litellm>=1.80",
-    "langgraph>=1.0",
-]
-
 [project.scripts]
 sav-mcp = "sav_mcp.__main__:main"
 
 [dependency-groups]
+# The demo agent and the eval (client/, eval/). Not part of the published package.
+client = [
+    "litellm>=1.80",
+    "langgraph>=1.0",
+]
 dev = [
     "pytest>=8.3",
     "ruff>=0.8",
     "mypy>=1.13",
 ]
+
+[tool.uv]
+default-groups = ["dev", "client"]
 
 [build-system]
 requires = ["hatchling"]

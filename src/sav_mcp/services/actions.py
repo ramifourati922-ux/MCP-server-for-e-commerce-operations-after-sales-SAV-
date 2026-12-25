@@ -8,7 +8,7 @@ from datetime import timedelta
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from sav_mcp import clock
@@ -25,11 +25,14 @@ from sav_mcp.db.models import (
     Return,
     ReturnStatus,
     StockReservation,
+    SupportTicket,
     TicketNote,
+    TicketPriority,
     TicketStatus,
 )
 from sav_mcp.errors import BusinessRuleViolation, InvalidArgument, NotFound
 from sav_mcp.services.common import find_product, find_ticket, parse_order_ref
+from sav_mcp.services.customers import find_customer
 from sav_mcp.services.orders import load_order, refunded_total, return_deadline, returned_quantities
 from sav_mcp.services.stock import resolve_warehouse
 from sav_mcp.services.tickets import TRANSITIONS
@@ -356,6 +359,101 @@ async def plan_ticket_note(
         summary=f"{'Internal' if internal else 'Customer-visible'} note on {t.ticket_number}.",
         changes={"ticket_number": t.ticket_number, "internal": internal, "characters": len(body)},
         checks=["ticket is not closed"],
+        apply=apply,
+    )
+
+
+TICKET_CATEGORIES = ("late_delivery", "damaged", "wrong_item", "refund", "return", "other")
+TICKET_CHANNELS = ("email", "phone", "chat", "facebook")
+ACTIVE_TICKET = (TicketStatus.OPEN, TicketStatus.PENDING_CUSTOMER, TicketStatus.ESCALATED)
+
+
+async def plan_ticket(
+    s: AsyncSession,
+    actor: Actor,
+    *,
+    customer: str,
+    subject: str,
+    category: str,
+    body: str,
+    order: str | None,
+    priority: str,
+    channel: str,
+) -> Plan:
+    c = await find_customer(s, customer)
+    o: Order | None = None
+    if order:
+        o = await load_order(s, order)
+        if o.customer_id != c.id:
+            raise BusinessRuleViolation(
+                f"{o.order_number} does not belong to customer {c.id}.",
+                hint="Check the order number with list_orders for this customer.",
+            )
+        duplicate = await s.scalar(
+            select(SupportTicket.ticket_number).where(
+                SupportTicket.order_id == o.id,
+                SupportTicket.category == category,
+                SupportTicket.status.in_([str(x) for x in ACTIVE_TICKET]),
+            )
+        )
+        if duplicate:
+            raise BusinessRuleViolation(
+                f"{duplicate} is already open for {o.order_number} ({category}).",
+                hint=f"Add a note to {duplicate} with add_ticket_note instead of opening another.",
+                existing_ticket=duplicate,
+            )
+    if priority not in {str(p) for p in TicketPriority}:
+        raise InvalidArgument(f"Unknown priority '{priority}'.")
+
+    async def apply(s: AsyncSession) -> dict[str, Any]:
+        now = clock.now()
+        new_id = await s.scalar(
+            text("SELECT nextval(pg_get_serial_sequence('support_tickets', 'id'))")
+        )
+        number = f"TCK-{new_id:06d}"
+        ticket = SupportTicket(
+            id=new_id,
+            ticket_number=number,
+            customer_id=c.id,
+            order_id=o.id if o else None,
+            subject=subject,
+            category=category,
+            channel=channel,
+            priority=priority,
+            status=TicketStatus.OPEN,
+            created_at=now,
+            updated_at=now,
+        )
+        s.add(ticket)
+        await s.flush()
+        s.add(
+            TicketNote(
+                ticket_id=new_id,
+                author_type="agent",
+                author=actor.subject,
+                body=body,
+                internal=False,
+                created_at=now,
+            )
+        )
+        await s.flush()
+        return {"ticket_number": number, "status": "open"}
+
+    checks = ["customer exists"]
+    if o:
+        checks += ["order belongs to the customer", "no open ticket for this order and category"]
+    return Plan(
+        summary=f"Open a {priority} {category} ticket for customer {c.id}"
+        + (f" about {o.order_number}." if o else "."),
+        changes={
+            "customer_id": c.id,
+            "order_number": o.order_number if o else None,
+            "subject": subject,
+            "category": category,
+            "priority": priority,
+            "channel": channel,
+        },
+        checks=checks,
         apply=apply,
     )
 

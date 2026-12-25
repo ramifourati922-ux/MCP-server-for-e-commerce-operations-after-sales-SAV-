@@ -539,7 +539,7 @@ class Generator:
     def make_orders(self) -> None:
         days = sorted(self.order_days())
         # A few loyal customers order a lot, most order once or twice.
-        weights = [1 / (i + 1) ** 0.55 for i in range(len(self.d.customers))]
+        weights = [1 / (i + 1) ** 0.2 for i in range(len(self.d.customers))]
         shuffled = self.d.customers[:]
         self.rng.shuffle(shuffled)
         for oid, day in enumerate(days, start=1):
