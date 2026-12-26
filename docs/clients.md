@@ -37,14 +37,14 @@ From a clone, with `uv run`:
 }
 ```
 
-Without a clone, with `uvx` straight from GitHub (replace `OWNER`):
+Without a clone, with `uvx` straight from GitHub:
 
 ```json
 {
   "mcpServers": {
     "sav": {
       "command": "uvx",
-      "args": ["--from", "git+https://github.com/OWNER/sav-mcp", "sav-mcp", "serve"],
+      "args": ["--from", "git+https://github.com/ramifourati922-ux/MCP-server-for-e-commerce-operations-after-sales-SAV-", "sav-mcp", "serve"],
       "env": {
         "SAV_DATABASE_URL": "postgresql+psycopg://sav:sav@127.0.0.1:5434/sav",
         "SAV_TODAY": "2026-12-15",
@@ -74,7 +74,7 @@ or from GitHub:
 
 ```bash
 claude mcp add sav --env SAV_STDIO_ROLE=viewer \
-  -- uvx --from git+https://github.com/OWNER/sav-mcp sav-mcp serve
+  -- uvx --from git+https://github.com/ramifourati922-ux/MCP-server-for-e-commerce-operations-after-sales-SAV- sav-mcp serve
 ```
 
 Streamable HTTP, against `docker compose up -d` (keep the token in an environment variable, not

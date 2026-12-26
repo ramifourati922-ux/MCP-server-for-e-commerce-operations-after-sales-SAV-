@@ -140,7 +140,7 @@ curl http://127.0.0.1:8100/health
 Connecting clients, with ready-to-paste snippets: **[docs/clients.md](docs/clients.md)**.
 
 - Claude Desktop: a `claude_desktop_config.json` entry running `uv run sav-mcp serve`, or
-  `uvx --from git+https://github.com/OWNER/sav-mcp sav-mcp serve` without a clone.
+  `uvx --from git+https://github.com/ramifourati922-ux/MCP-server-for-e-commerce-operations-after-sales-SAV- sav-mcp serve` without a clone.
 - Claude Code: `claude mcp add sav -- uv --directory /path/to/sav-mcp run sav-mcp serve`, or
   `claude mcp add --transport http sav http://127.0.0.1:8100/mcp --header "Authorization: Bearer $SAV_TOKEN"`.
 - MCP Inspector: `npx @modelcontextprotocol/inspector`, then stdio or `http://127.0.0.1:8100/mcp`.
