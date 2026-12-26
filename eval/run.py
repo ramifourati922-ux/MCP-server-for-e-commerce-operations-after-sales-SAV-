@@ -128,7 +128,12 @@ async def run_task(task: dict[str, Any], run: str, llm: LLM, config: AgentConfig
     ]
     audit = applied_writes(actor)
     scored = score(
-        task, state["answer"], calls, audit, lambda sql, params=None: query(sql, actor, params)
+        task,
+        state["answer"],
+        calls,
+        audit,
+        lambda sql, params=None: query(sql, actor, params),
+        len(elicitations),
     )
     usage = state["usage"]
     return {
@@ -156,8 +161,10 @@ async def run_task(task: dict[str, Any], run: str, llm: LLM, config: AgentConfig
 
 def rescore(path: Path, tasks: dict[str, dict[str, Any]], run: str, ids: set[str]) -> None:
     results = load_results(path)
-    for task_id in sorted(ids & results.keys()):
+    for task_id in sorted(results.keys() if ids == {"all"} else ids & results.keys()):
         r = results[task_id]
+        if "error" in r:
+            continue
         actor = r.get("actor", f"eval-{run}-{task_id}")
         scored = score(
             tasks[task_id],
@@ -165,12 +172,20 @@ def rescore(path: Path, tasks: dict[str, dict[str, Any]], run: str, ids: set[str
             r["calls"],
             applied_writes(actor),
             lambda sql, params=None, a=actor: query(sql, a, params),
+            len(r.get("elicitations", [])),
         )
         logger.info("%s rescored: success %s -> %s", task_id, r["success"], scored["success"])
-        r.update(scored, rescored=True)
+        if scored["success"] != r["success"]:
+            r["rescored"] = True
+        r.update(scored)
+    # Rewrite only each task's last line; earlier attempts stay as they were (history).
+    with path.open(encoding="utf-8") as f:
+        rows = [json.loads(line) for line in f if line.strip()]
+    last = {r["id"]: i for i, r in enumerate(rows)}
     with path.open("w", encoding="utf-8") as f:
-        for r in results.values():
-            f.write(json.dumps(r, ensure_ascii=False, default=str) + "\n")
+        for i, row in enumerate(rows):
+            out = results[row["id"]] if last[row["id"]] == i else row
+            f.write(json.dumps(out, ensure_ascii=False, default=str) + "\n")
 
 
 async def main() -> int:
@@ -183,6 +198,11 @@ async def main() -> int:
     parser.add_argument("--fresh", action="store_true", help="Delete earlier results, reseed")
     parser.add_argument("--model", help="LiteLLM model (default: LLM_MODEL)")
     parser.add_argument("--tool-mode", choices=["native", "json"])
+    parser.add_argument(
+        "--tag",
+        help="Rerun under a new actor and new idempotency keys, so an earlier attempt's writes "
+        "and keys do not count (use with --only)",
+    )
     parser.add_argument(
         "--rescore",
         help="Comma-separated ids: recompute their scores from the "
@@ -214,7 +234,8 @@ async def main() -> int:
         wanted = set(args.only.split(","))
         todo = [t for t in tasks if t["id"] in wanted]
     else:
-        todo = [t for t in tasks if t["id"] not in done]
+        # Pending tasks, and tasks whose run crashed (a harness problem, not an answer).
+        todo = [t for t in tasks if t["id"] not in done or "error" in done[t["id"]]]
     if args.limit:
         todo = todo[: args.limit]
     if not todo:

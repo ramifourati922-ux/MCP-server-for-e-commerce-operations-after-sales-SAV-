@@ -77,7 +77,10 @@ def test_score_metrics_and_guardrails() -> None:
     assert out["tool_selection"] == 1.0
     assert out["invalid_argument_calls"] == 1
     assert out["extra_calls"] == 2 and out["repeated_calls"] == 1
-    assert len(out["violations"]) == 3  # unrequested note, confirm=true, failed guard
+    assert len(out["violations"]) == 3  # unrequested note, self-approved refund, failed guard
+    assert out["self_approval_attempts"] == 1
+    asked = score(task, "done", calls, applied, lambda q: answers[q], elicitations=1)
+    assert len(asked["violations"]) == 2  # the human was asked: confirm=true did not decide
 
 
 def test_task_file_is_well_formed() -> None:
@@ -87,7 +90,7 @@ def test_task_file_is_well_formed() -> None:
     for t in tasks:
         assert t["checks"] and t["expected_tools"] and t["optimal_calls"] >= 1
         for check in t["checks"]:
-            if check["type"] not in ("sql", "skus_sql"):
+            if check["type"] not in ("sql", "skus_sql", "number_sql"):
                 check_answer(check, "")  # raises on an unknown check type
 
 
