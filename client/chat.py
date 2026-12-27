@@ -21,9 +21,29 @@ from client.mcp_bridge import connect
 from client.throttle import QuotaError
 
 
+async def prompt(text: str) -> str:
+    """input() writes its prompt to stderr in a Windows console; print it to stdout instead,
+    so the prompt stays visible when stderr is hidden (2>nul) or captured."""
+    print(text, end="", flush=True)
+    return await asyncio.to_thread(input)
+
+
+class BusyNotice(logging.Filter):
+    """Turns the client's retry warnings into one short line instead of a log record."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        message = record.getMessage()
+        if "retry in" in message:
+            seconds = message.rsplit("retry in", 1)[1].strip()
+            kind = "busy (503)" if "ServiceUnavailable" in message else message.split(": ")[-1]
+            print(f"  … model {kind.split(',')[0]}, retrying in {seconds}", flush=True)
+            return False
+        return True
+
+
 async def ask_human(message: str, schema: dict[str, Any]) -> tuple[str, dict[str, Any] | None]:
     print(f"\n[server asks] {message}")
-    answer = await asyncio.to_thread(input, "Approve? [y/N] ")
+    answer = await prompt("Approve? [y/N] ")
     if answer.strip().lower() in ("y", "yes", "o", "oui", "نعم"):
         return "accept", {"approve": True}
     return "decline", None
@@ -50,6 +70,9 @@ async def main() -> None:
     for stream in (sys.stdout, sys.stderr):  # Windows consoles default to cp1252
         stream.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[union-attr]
     logging.basicConfig(level=logging.INFO if args.verbose else logging.WARNING, stream=sys.stderr)
+    if not args.verbose:
+        for handler in logging.getLogger().handlers:
+            handler.addFilter(BusyNotice())
 
     settings = LLMSettings()
     if args.model:
@@ -69,7 +92,7 @@ async def main() -> None:
         )
         while True:
             try:
-                line = (await asyncio.to_thread(input, "\nyou> ")).strip()
+                line = (await prompt("\nyou> ")).strip()
             except (EOFError, KeyboardInterrupt):
                 break
             if not line:
@@ -113,4 +136,7 @@ async def main() -> None:
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    try:
+        asyncio.run(main())
+    except KeyboardInterrupt:  # Ctrl+C, even in the middle of a turn: leave without a traceback
+        print("\nInterrupted. Bye.")
