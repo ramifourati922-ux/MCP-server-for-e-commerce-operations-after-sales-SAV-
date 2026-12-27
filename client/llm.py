@@ -36,9 +36,14 @@ TRANSIENT = (
 )
 
 
+# Gemini 3 Flash answers in seconds on the free tier; Gemma 4 (used for the evaluation) was
+# mostly busy (503). Override with LLM_MODEL or --model.
+DEFAULT_MODEL = "gemini/gemini-3-flash-preview"
+
+
 @dataclass
 class LLMSettings:
-    model: str = field(default_factory=lambda: os.environ.get("LLM_MODEL", "gemini/gemma-4-31b-it"))
+    model: str = field(default_factory=lambda: os.environ.get("LLM_MODEL", DEFAULT_MODEL))
     rpm: int = field(default_factory=lambda: int(os.environ.get("LLM_RPM", "30")))
     rpd: int = field(default_factory=lambda: int(os.environ.get("LLM_RPD", "14400")))
     tpm: int = field(default_factory=lambda: int(os.environ.get("LLM_TPM", "16000")))

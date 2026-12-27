@@ -124,5 +124,5 @@ uv run python -m client.chat --http http://127.0.0.1:8100/mcp --token-file my.to
 ```
 
 It needs `GEMINI_API_KEY` in the environment. `LLM_MODEL` selects any LiteLLM model (default
-`gemini/gemma-4-31b-it`), and `AGENT_TOOL_MODE=json` switches to prompt-based tool calls for
+`gemini/gemini-3-flash-preview`), and `AGENT_TOOL_MODE=json` switches to prompt-based tool calls for
 models without native function calling.

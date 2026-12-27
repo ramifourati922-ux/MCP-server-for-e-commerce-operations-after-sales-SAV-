@@ -63,7 +63,7 @@ async def main() -> None:
     )
     parser.add_argument("--http", help="Streamable HTTP endpoint; default is stdio")
     parser.add_argument("--token-file", type=Path, help="File holding the bearer token")
-    parser.add_argument("--model", help="LiteLLM model (default: LLM_MODEL or gemma-4-31b-it)")
+    parser.add_argument("--model", help="LiteLLM model (default: LLM_MODEL or Gemini 3 Flash)")
     parser.add_argument("--tool-mode", choices=["native", "json"], help="Tool-calling mode")
     parser.add_argument("-v", "--verbose", action="store_true")
     args = parser.parse_args()

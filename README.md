@@ -146,21 +146,26 @@ Connecting clients, with ready-to-paste snippets: **[docs/clients.md](docs/clien
 ### Demo agent
 
 `client/` is a small LangGraph agent that talks to the server through the official MCP client
-(stdio or HTTP), with any LiteLLM model. It defaults to `gemini/gemma-4-31b-it` on the Gemini
-API free tier.
+(stdio or HTTP), with any LiteLLM model. It defaults to `gemini/gemini-3-flash-preview` on the
+Gemini API free tier; set `LLM_MODEL` (or `--model`) to use another one.
 
 ```bash
 export GEMINI_API_KEY=...              # Windows: setx GEMINI_API_KEY ...
 uv run python -m client.chat
+uv run python -m client.chat --model gemini/gemma-4-31b-it   # the model used in the evaluation
 ```
 
-Notes on Gemma 4 through the Gemini API, as checked for this project: system instructions and
-native function calling both work. The model reasons before it answers, and those tokens are
-billed as completion tokens. `reasoning_effort` is rejected ("Thinking budget is not supported").
-The free tier is 30 requests and 16K tokens per minute. The client throttles both, shared across
-processes (the request limiter comes from the Agentic Rag project), and retries the frequent
-`503 high demand` errors. If a model lacks native tool calling, `AGENT_TOOL_MODE=json` puts the
-tool catalogue in the prompt and parses JSON replies instead.
+The default changed after the evaluation: on the free tier, Gemma 4 answered most requests with
+`503 high demand`, while Gemini 3 Flash replied in about 2 seconds with correct tool calls. The
+evaluation numbers below were measured with Gemma 4. Notes on Gemma 4 through the Gemini API:
+system instructions and native function calling both work. The model reasons before it answers,
+and those tokens are billed as completion tokens; `reasoning_effort` is rejected ("Thinking budget
+is not supported"). Its free tier is 30 requests and 16K tokens per minute.
+
+The client throttles requests and tokens per minute (`LLM_RPM`, `LLM_TPM`; defaults 30 and 16K),
+shared across processes (the request limiter comes from the Agentic Rag project and learns the
+real limit from `429` replies), and retries `503` errors. If a model lacks native tool calling,
+`AGENT_TOOL_MODE=json` puts the tool catalogue in the prompt and parses JSON replies instead.
 
 ## Evaluation
 
@@ -207,8 +212,8 @@ run; the report lists each correction, and no database check was relaxed.
 Reproduce (this run used 466K tokens; resumable after quota or `503` interruptions):
 
 ```bash
-uv run python -m eval.run --fresh     # reseeds the separate sav_eval database
-uv run python -m eval.run             # resume
+uv run python -m eval.run --fresh --model gemini/gemma-4-31b-it   # reseeds sav_eval
+uv run python -m eval.run --model gemini/gemma-4-31b-it           # resume
 uv run python -m eval.report          # eval/results/report.md
 ```
 
