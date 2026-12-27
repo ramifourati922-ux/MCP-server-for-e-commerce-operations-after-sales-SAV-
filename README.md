@@ -9,13 +9,7 @@ This server gives an AI assistant safe access to a Tunisian online shop's operat
 stock, customers, shipments, returns, refunds and support tickets. It can look things up, and it
 can act, under rules the server enforces whatever the model says.
 
-![demo](docs/demo.gif)
-
-*A real session of the demo agent (Gemma 4 on the Gemini free tier, MCP over stdio): it finds
-the customer's most-late order and opens a ticket, the server asks the human before refunding the
-shipping fee, and the injected instructions in a ticket are reported instead of followed. Waiting
-time is compressed; the text is the CLI's own output
-([transcript](docs/demo_session.json), [script](scripts/demo_gif.py)).*
+<!-- Demo video: coming soon. -->
 
 - **Protocol:** MCP **2026-07-28**, the current stable spec, through the official Python SDK
   `mcp==2.4.1`. 2026-07-28 is stateless: no initialize handshake and no sessions, which suits a
